@@ -32,14 +32,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.productexplorer.ui.theme.ProductExplorerTheme
 
 class MainActivity : ComponentActivity() {
@@ -64,10 +64,7 @@ class MainActivity : ComponentActivity() {
 //                        modifier = Modifier.padding(innerPadding)
 //                    )
                     ProductCatalogContainer(
-                        products = sampleProducts(),
-                        categories = sampleCategories(),
-                        onProductClick = {
-// Plus tard : ouvrir le détail du produit
+                        onProductClick = { // Plus tard : ouvrir le détail du produit
                         },
                         modifier = Modifier.padding(innerPadding)
                     )
@@ -87,60 +84,19 @@ class MainActivity : ComponentActivity() {
       */
     @Composable
     fun ProductCatalogContainer(
-        products: List<ProductUi>,
-        categories: List<String>,
+        modifier: Modifier = Modifier,
         onProductClick: (ProductUi) -> Unit,
-        modifier: Modifier = Modifier
+        viewModel: ProductCatalogViewModel = viewModel()
     ) {
-        // variable texte de recherche modulable
-        var searchQuery by rememberSaveable() {
-            mutableStateOf("")
-        }
-        var showOnlyInStock by rememberSaveable {
-            // valeur en paramètre = valeur par défaut
-            mutableStateOf(false)
-        }
-        // gestion favoris
-        var favoriteProductIds by rememberSaveable {
-            mutableStateOf(listOf<Int>())
-        }
-        // méthode de filtrage de recherche (contenu dans le titre, la marque ou la catégorie)
-        val filteredProducts = remember(products, searchQuery, showOnlyInStock) {
-            products.filter { product ->
-                val matchesSearch =
-                    product.title.contains(searchQuery, ignoreCase = true) ||
-                            product.brand.contains(searchQuery, ignoreCase = true) ||
-                            product.category.contains(searchQuery, ignoreCase = true)
-                val matchesStock =
-                    !showOnlyInStock || product.stock > 0
-                // verif recherche par nom et dispo
-                matchesSearch && matchesStock
-            }
-        }
-
-        // fonction d'ajout/suppression de favoris
-        fun toggleFavorite(productId: Int) {
-            favoriteProductIds = if (favoriteProductIds.contains(productId)) {
-                favoriteProductIds - productId
-            } else {
-                favoriteProductIds + productId
-            }
-        }
         ProductCatalogScreen(
-            products = filteredProducts,
-            categories = categories,
-            searchQuery = searchQuery,
-            onSearchQueryChange = { newValue ->
-                searchQuery = newValue
-            },
-            showOnlyInStock = showOnlyInStock,
-            onToggleStockFilter = {
-                showOnlyInStock = !showOnlyInStock
-            },
-            favoriteProductIds = favoriteProductIds,
-            onFavoriteClick = { productId ->
-                toggleFavorite(productId)
-            },
+            products = viewModel.filteredProducts,
+            categories = viewModel.categories,
+            searchQuery = viewModel.searchQuery,
+            onSearchQueryChange = viewModel::onSearchQueryChange,
+            showOnlyInStock = viewModel.showOnlyInStock,
+            onToggleStockFilter = viewModel::onToggleStockFilter,
+            favoriteProductIds = viewModel.favoriteProductIds,
+            onFavoriteClick = viewModel::onFavoriteClick,
             onProductClick = onProductClick,
             modifier = modifier
         )
@@ -290,11 +246,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-    }
-
-    // affichage catégorie dans le catalogue
-    fun sampleCategories(): List<String> {
-        return listOf("Smartphones", "Audio", "Wearables", "Maison")
     }
 
     @Composable
@@ -773,25 +724,6 @@ class MainActivity : ComponentActivity() {
     fun ProductCatalogScreenLightPreview() {
         ProductExplorerTheme(darkTheme = false) {
             ProductCatalogContainer(
-                products = sampleProducts(),
-                categories = sampleCategories(),
-                onProductClick = {}
-            )
-        }
-    }
-
-    // PREVIEW DARK MODE
-
-    @Preview(
-        showBackground = true,
-        name = "Catalogue - Dark Theme"
-    )
-    @Composable
-    fun ProductCatalogScreenDarkPreview() {
-        ProductExplorerTheme(darkTheme = true) {
-            ProductCatalogContainer(
-                products = sampleProducts(),
-                categories = sampleCategories(),
                 onProductClick = {}
             )
         }
@@ -816,7 +748,69 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // PREVIEW DARK MODE
+
+    @Preview(
+        showBackground = true,
+        name = "Catalogue - Dark Theme"
+    )
+    @Composable
+    fun ProductCatalogScreenDarkPreview() {
+        ProductExplorerTheme(darkTheme = true) {
+            ProductCatalogScreen(
+                products = sampleProducts(),
+                categories = sampleCategories(),
+                searchQuery = "audio",
+                onSearchQueryChange = {},
+                showOnlyInStock = true,
+                onToggleStockFilter = {},
+                favoriteProductIds = listOf(2),
+                onFavoriteClick = {},
+                onProductClick = {}
+            )
+        }
+    }
+
 } // fin du mainActivity
+
+// viewModel
+
+class ProductCatalogViewModel : ViewModel() {
+    private val allProducts: List<ProductUi> = sampleProducts()
+    val categories: List<String> = sampleCategories()
+    var searchQuery by mutableStateOf("")
+        private set
+    var showOnlyInStock by mutableStateOf(false)
+        private set
+    var favoriteProductIds by mutableStateOf(listOf<Int>())
+        private set
+    val filteredProducts: List<ProductUi>
+        get() = allProducts.filter { product ->
+            val matchesSearch =
+                product.title.contains(searchQuery, ignoreCase = true) ||
+                        product.brand.contains(searchQuery, ignoreCase = true) ||
+                        product.category.contains(searchQuery, ignoreCase = true)
+            val matchesStock =
+                !showOnlyInStock || product.stock > 0
+            matchesSearch && matchesStock
+        }
+
+    fun onSearchQueryChange(newValue: String) {
+        searchQuery = newValue
+    }
+
+    fun onToggleStockFilter() {
+        showOnlyInStock = !showOnlyInStock
+    }
+
+    fun onFavoriteClick(productId: Int) {
+        favoriteProductIds = if (favoriteProductIds.contains(productId)) {
+            favoriteProductIds - productId
+        } else {
+            favoriteProductIds + productId
+        }
+    }
+}
 
 // Local Data for Ui
 
@@ -868,6 +862,11 @@ fun sampleProductOutOfStock(): ProductUi {
         warrantyInformation = "Garantie constructeur : 1 an",
         shippingInformation = "Produit temporairement indisponible"
     )
+}
+
+// affichage catégorie dans le catalogue
+fun sampleCategories(): List<String> {
+    return listOf("Smartphones", "Audio", "Wearables", "Maison")
 }
 
 // renvoie une liste de produits
